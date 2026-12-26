@@ -62,6 +62,9 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
 .top5 li.me{background:var(--sun);color:var(--deep)}
 .keys{color:var(--ice)}
 .links a{display:inline-flex;align-items:center}
+.nu{font-size:clamp(24px,4.6vmin,46px);font-weight:800;line-height:1.1}.nu small{display:block;font-size:18px;font-weight:700;color:var(--ice);margin-top:4px}
+.sp{display:grid;grid-template-columns:1fr 50px;gap:8px;margin-bottom:8px}.sp button{border:0;border-radius:14px;background:rgba(217,239,255,.16);font-size:24px}
+.seg.vier{grid-template-columns:repeat(4,1fr)}
 .links{display:flex;flex-wrap:wrap;gap:4px 26px}
 .uit h3{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.2}.uit ul,.uit ol{margin:0;padding-left:1.35em}.uit li{margin-bottom:4px}
 /* camera in beeld */
@@ -196,17 +199,19 @@ function controller(){
   function data(d){
     if(!d||typeof d!=='object')return;
     if(d.t==='vib'){vib(Number(d.ms)||40);return}
-    if(d.t==='st'){S={s:String(d.s),me:!!d.me,lost:!!d.lost,who:cleanName(d.who),score:d.score|0,place:d.place|0};render()}
+    if(d.t==='st'){S={s:String(d.s),me:!!d.me,lost:!!d.lost,nu:cleanName(d.nu),klaar:!!d.klaar,who:cleanName(d.who),score:d.score|0,place:d.place|0};render()}
   }
   /* tablet als camera: volgt de speler en geeft alleen de bewegingen door */
   function camRender(){
     const mijn=S.me&&(S.s==='run'||S.s==='count'),bezet=!S.me&&(S.s==='run'||S.s==='count'||S.s==='pause');
-    $('cInfo').textContent=name||'IJsrun-camera';$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));$('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
-    $('cSet').hidden=S.me&&(mijn||S.s==='pause')||(camAan&&S.s!=='done');
+    $('cInfo').textContent=S.nu||name||'IJsrun-camera';$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));$('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
+    $('cSet').hidden=S.me&&(mijn||S.s==='pause')||(camAan&&(S.s!=='done'||!!S.nu||S.klaar));
     $('cStart').hidden=camAan;if(!camAan)$('cStart').textContent='CAMERA AANZETTEN';
     if(!camAan){vol&&vol.set('stil');msg('Verbonden! Zet dit apparaat stevig neer, met het scherm naar de speler.');return}
-    vol.set(bezet||S.s==='menu'?'stil':mijn?'speel':S.s==='done'&&S.me?'klaar':S.s==='pause'&&!S.lost?'stil':'zoek');
+    vol.set(bezet||S.klaar||S.s==='menu'?'stil':mijn?'speel':S.s==='done'&&S.me?'klaar':S.s==='pause'&&!S.lost?'stil':'zoek');
     if(bezet)msg((S.who||'Iemand anders')+' is nu aan de beurt.');else if(mijn)msg('Kijk naar het grote scherm.');
+    else if(S.klaar)msg('De wedstrijd is klaar! Kijk op het grote scherm wie er heeft gewonnen.');
+    else if(vol.phase==='klaar'&&S.nu)msg('Nu is '+S.nu+' aan de beurt. Sta je klaar? Steek beide armen omhoog.');
     else if(vol.phase==='klaar')msg(S.score+' punten! Steek beide armen omhoog voor de volgende beurt.');
     else if(vol.phase==='stil')msg(S.s==='menu'?'Kies op het grote scherm: Speel met je lichaam.':'Pauze.');else msg(uitleg||'Ga voor de camera staan');
   }
@@ -222,16 +227,19 @@ function controller(){
   }
   function render(){
     if(!on)return;
+    $('cName').hidden=!!(S.nu||S.klaar);
     if(CAM){camRender();return}
     const spelen=S.s==='run'||S.s==='count',mijn=S.me&&(spelen||S.s==='pause');
     $('cSet').hidden=mijn;$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));
     $('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
-    $('cStart').hidden=spelen||S.s==='pause';
-    $('cStart').textContent=S.s==='done'&&S.me?'NOG EEN KEER':'START';
-    $('cInfo').textContent=name||'IJsrun';
+    $('cStart').hidden=spelen||S.s==='pause'||S.klaar;
+    $('cStart').textContent=S.s==='done'&&S.me&&!S.nu?'NOG EEN KEER':'START';
+    $('cInfo').textContent=S.nu||name||'IJsrun';
     const uitleg=mode==='tilt'?'Kantel naar links of rechts. Tik boven om te springen, onder om te bukken.':'Veeg of tik: links, rechts, omhoog of omlaag.';
     if(mijn)msg(S.s==='pause'?'Pauze.':uitleg);
     else if(spelen||S.s==='pause')msg((S.who||'Iemand anders')+' is nu aan de beurt.');
+    else if(S.klaar)msg('De wedstrijd is klaar! Kijk op het grote scherm wie er heeft gewonnen.');
+    else if(S.nu)msg((S.s==='done'?(S.who||'De vorige speler')+' haalde '+S.score+' punten. ':'')+'Nu is '+S.nu+' aan de beurt. Druk op START.');
     else if(S.s==='done')msg(S.me?'Je haalde '+S.score+' punten.'+(S.place?' Plek '+S.place+' in de top 5!':''):(S.who||'De vorige speler')+' haalde '+S.score+' punten. Jij nu?');
     else msg('Verbonden! Druk op START als jij wilt spelen.');
   }
@@ -641,18 +649,29 @@ async function game(){
     if(h!==hk){hk=h;$('hint').hidden=!h;if(h)$('hint').innerHTML='<svg viewBox="0 0 24 24"><path fill="'+(h==='U'?'#ffa54a':h==='D'?'#7fc0ff':'#ffc53d')+'" d="'+ARW[h]+'"/></svg>'+WORD[h]}
   }
 
+  /* ---------- wedstrijd met spelerslijst: het spel onthoudt wie er aan de beurt is ---------- */
+  const MAXSP=8;
+  const M={on:false,klaar:false,i:0,s:[],n:(l=>Array.isArray(l)&&l.length>1?l.slice(0,MAXSP).map(cleanName):['',''])(load('spelers',null)),r:clamp(load('rondes',2)|0,1,5)};
+  const nm=k=>M.n[k]||'Speler '+(k+1);
+  const aanZet=()=>M.on&&!M.klaar?nm(M.i%M.n.length):'';
+  const ronde=()=>Math.floor(M.i/M.n.length)+1;
+  function mStart(){M.n=M.n.map(cleanName);save('spelers',M.n);save('rondes',M.r);M.on=true;M.klaar=false;M.i=0;M.s=M.n.map(()=>[])}
+  function mScore(v){M.s[M.i%M.n.length].push(v);M.i++;M.klaar=M.i>=M.n.length*M.r}
+  const mStand=()=>M.s.map((a,k)=>({k,b:a.length?Math.max(...a):-1})).sort((a,b)=>b.b-a.b||a.k-b.k);
+  const nuBlok=()=>M.on?`<p class="nu">Nu: ${aanZet()}<small>Ronde ${ronde()} van ${M.r}</small></p>`:'';
+
   /* ---------- verloop ---------- */
   function set(s){st=s;$('menu').hidden=s==='run'||s==='count';$('hud').hidden=!(s==='run'||s==='count'||s==='pause');$('bPause').hidden=s!=='run';if(s!=='run'){hk='';$('hint').hidden=true}if(ctrl==='body'&&vol)volg();panel();push()}
-  function volg(){const p=st==='run'||st==='count'?'speel':st==='done'?'klaar':st==='lobby'&&lob==='body'&&!volBusy?'zoek':st==='pause'&&lostP?'zoek':'stil';vol.set(p);
+  function volg(){const p=st==='run'||st==='count'?'speel':st==='done'?(M.on&&M.klaar?'stil':'klaar'):st==='lobby'&&lob==='body'&&!volBusy?'zoek':st==='pause'&&lostP?'zoek':'stil';vol.set(p);
     if(st==='menu')vol.cam.stop();$('pip').hidden=!vol.cam.on&&!vol.nep;$('pip').classList.toggle('groot',st==='lobby'||st==='pause')}
-  function begin(name){who=name;lostP=false;st='count';reset();set('count');cnt=3.2;awake()}
+  function begin(name){who=aanZet()||name;lostP=false;st='count';reset();set('count');cnt=3.2;awake()}
   function again(){if(bodyOn){lob=ctrl==='body'?'body':'cam';st='lobby';cal='';reset();set('lobby');return}begin(ctrl==='phone'?(phones.get(turn)||{}).name||'':devName)}
   function pause(weg){lostP=!!weg;if(st==='count')cnt=3.2;if(st==='run'||st==='count')set('pause')}
   function resume(){if(st!=='pause')return;lostP=false;set('count');cnt=3.2}
   function finish(){
     const all=load(topK(),[]).filter(x=>x&&x.s>=0),me={n:who||'Speler',s:scoreV,me:1};
     all.push(me);all.sort((a,b)=>b.s-a.s);const i=all.indexOf(me);place=i<5&&scoreV>0?i+1:0;
-    top5=all.slice(0,5);save(topK(),top5.map(({n,s})=>({n,s})));SND.end();
+    top5=all.slice(0,5);save(topK(),top5.map(({n,s})=>({n,s})));if(M.on)mScore(scoreV);SND.end();
     $('zone').classList.remove('on');safe=0;set('done');
   }
   let top5=[];
@@ -674,7 +693,7 @@ async function game(){
   const code6=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return [...crypto.getRandomValues(new Uint32Array(6))].map(x=>A[x%A.length]).join('')};
   const say=(p,m)=>{if(p&&p.c.open)try{p.c.send(m)}catch(e){}};
   const phone=m=>say(phones.get(turn),m);
-  function push(){for(const [id,p] of phones)say(p,{t:'st',s:st,lost:lostP,me:ctrl==='phone'&&id===turn,who,score:scoreV,place})}
+  function push(){for(const [id,p] of phones)say(p,{t:'st',s:st,lost:lostP,nu:aanZet(),klaar:M.on&&M.klaar,me:ctrl==='phone'&&id===turn,who,score:scoreV,place})}
   function ensurePeer(){
     if(peer&&!peer.destroyed)return;
     if(!window.Peer){netErr='lib';return}
@@ -702,7 +721,7 @@ async function game(){
   function net(id,p,d){
     if(!d||typeof d!=='object')return;
     if(d.t==='name'){const n=cleanName(d.n);if(n!==p.name){p.name=n;panel()}}
-    else if(d.t==='start'){if(d.body?lob==='cam'&&ctrl==='phone'&&(st==='lobby'||st==='done'):(st==='menu'||st==='lobby'||st==='done')&&ctrl!=='body'){ctrl='phone';turn=id;bodyOn=!!d.body;begin(p.name)}
+    else if(d.t==='start'){if(M.on&&M.klaar&&st==='done')return;if(d.body?lob==='cam'&&ctrl==='phone'&&(st==='lobby'||st==='done'):(st==='menu'||st==='lobby'||st==='done')&&ctrl!=='body'){ctrl='phone';turn=id;bodyOn=!!d.body;begin(p.name)}
       else if(st==='pause'&&lostP&&id===turn){resume();goLane(1)}}
     else if(d.t==='cal'){if((st==='lobby'&&lob==='cam')||(st==='pause'&&id===turn))calSay(String(d.m||'').slice(0,90))}
     else if(id!==turn||ctrl!=='phone')return;
@@ -724,15 +743,16 @@ async function game(){
     if(!ready)return '<p>Even verbinden…</p>';
     const q=window.qrcode(0,'M');q.addData(location.origin+location.pathname+'?join='+room+(cam?'&cam=1':''));q.make();
     const namen=[...phones.values()].map((p,i)=>p.name||'Telefoon '+(i+1));
-    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(cam?(namen.length?'<p class="msg" id="bmsg">'+(cal||'Tik op je tablet of telefoon op CAMERA AANZETTEN')+'</p>':'<p>Scan de code met je tablet of telefoon. Zet die daarna vlak bij dit scherm neer, met de voorkant naar je toe. Een telefoon leg je het liefst op zijn kant.</p>'):namen.length?'<p>Klaar om te spelen: '+namen.join(', ')+'.</p><p class="keys">Wie op START drukt, is aan de beurt.</p>':'<p>Scan de code met je telefoon. Iedereen die wil meedoen, scant dezelfde code.</p>')+'</div></div>';
+    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(cam?(namen.length?'<p class="msg" id="bmsg">'+(cal||'Tik op je tablet of telefoon op CAMERA AANZETTEN')+'</p>':'<p>Scan de code met je tablet of telefoon. Zet die daarna vlak bij dit scherm neer, met de voorkant naar je toe. Een telefoon leg je het liefst op zijn kant.'+(M.on?' Alleen dit ene apparaat hoeft te scannen.':'')+'</p>'):namen.length?'<p>'+(M.on?'Telefoon gekoppeld':'Klaar om te spelen: '+namen.join(', '))+'.</p><p class="keys">'+(M.on?aanZet()+', druk op START.':'Wie op START drukt, is aan de beurt.')+'</p>':'<p>Scan de code met je telefoon. '+(M.on?'Eén telefoon is genoeg, die geef je steeds door. Ieder zijn eigen telefoon mag ook.':'Iedereen die wil meedoen, scant dezelfde code.')+'</p>')+'</div></div>';
   }
-  const lv=()=>'<div><p class="lab">Tempo</p><div class="seg">'+Object.keys(LEVELS).map(k=>`<button type="button" data-l="${k}" aria-pressed="${k===level}">${LEVELS[k].label}</button>`).join('')+'</div></div>';
+  const lv=()=>M.on&&M.i?'':'<div><p class="lab">Tempo</p><div class="seg">'+Object.keys(LEVELS).map(k=>`<button type="button" data-l="${k}" aria-pressed="${k===level}">${LEVELS[k].label}</button>`).join('')+'</div></div>';
   const touch=matchMedia('(pointer:coarse)').matches;
   /* Uitleg in het spel. Aanpassen? Wijzig alleen de teksten hieronder. */
   const UITLEG='<h2>Hoe werkt het?</h2>'+[
     ['Wat kom je tegen?',['Sneeuwpop of sneeuwschuiver: ga naar links of rechts.','Boomstammen: spring eroverheen.','Blauw poortje: buk en glijd eronderdoor.','Ster: extra punten. Hart: een leven terug. Magneet: trekt sterren aan.'],'ul'],
     ['Speel op dit scherm',['Kies een tempo en vul je naam in.','Tik op <b>Speel op dit scherm</b>.','Tablet of telefoon: veeg naar links, rechts, omhoog of omlaag. Laptop: gebruik de pijltjestoetsen.']],
     ['Speel met je telefoon',['Tik op <b>Speel met je telefoon</b>.','Scan de QR-code met de camera van je telefoon en open de link.','Vul je naam in en kies <b>Vegen of tikken</b> of <b>Kantelen</b>.','Druk op START en kijk naar het grote scherm.','Speel je met meer mensen? Iedereen scant dezelfde code. Wie op START drukt, is aan de beurt.']],
+    ['Wedstrijd met meer spelers',['Tik op <b>Wedstrijd met meer spelers</b> en vul alle namen in, maximaal 8.','Kies het aantal rondes en het tempo.','Kies hoe jullie spelen: op dit scherm, met een telefoon of met je lichaam.','Het spel zegt steeds wie er aan de beurt is. Van elke speler telt de beste ronde.','Een telefoon of extra camera koppel je maar één keer. Niet iedereen hoeft te scannen.']],
     ['Speel met je lichaam, op één apparaat',['Kies <b>Speel met je lichaam</b>, daarna een tempo en je naam.','Tik op <b>Camera van dit apparaat</b> en geef toestemming voor de camera.','Zet het apparaat stevig neer en ga 1,5 tot 2,5 meter ervoor staan, met je hoofd tot je heupen in beeld.','Sta even stil. Het spel telt af en begint vanzelf.','Stap naar links of rechts, spring en buk. Stap daarna terug naar het midden.','Klaar? Steek beide armen omhoog voor de volgende beurt.']],
     ['Speel met je lichaam, met een extra camera',['Kies op het grote scherm <b>Speel met je lichaam</b> en daarna <b>Tablet/telefoon als camera</b>.','Scan de QR-code met de tablet of telefoon die jou gaat volgen. Zet beide apparaten op dezelfde wifi.','Vul daar je naam in, tik op CAMERA AANZETTEN en geef toestemming.','Zet dat apparaat vlak bij het grote scherm, met de voorkant naar je toe. Een telefoon leg je op zijn kant.','Ga ervoor staan en sta even stil. Het spel begint vanzelf.']]
   ].map(([k,r,l='ol'])=>'<section class="uit"><h3>'+k+'</h3><'+l+'>'+r.map(x=>'<li>'+x+'</li>').join('')+'</'+l+'></section>').join('')+
@@ -741,24 +761,33 @@ async function game(){
   const naam=()=>`<input class="inp" id="dName" maxlength="12" placeholder="Naam van de speler" aria-label="Naam van de speler" autocomplete="off" value="${devName}">`;
   function panel(){
     const el=$('panel');if(st==='run'||st==='count')return;
-    if(el.contains(document.activeElement)&&document.activeElement.id==='dName')return;
+    if(el.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
     let h='';
     if(st==='menu')h='<h1>IJsrun</h1><p>Ontwijk, spring en glijd. Pak zoveel mogelijk sterren.</p>'+lv()+
       `<input class="inp" id="dName" maxlength="12" placeholder="Jouw naam (voor de top 5)" aria-label="Jouw naam" autocomplete="off" value="${devName}">`+
       '<div class="row"><button type="button" class="btn" data-a="dev">Speel op dit scherm</button><button type="button" class="btn alt" data-a="phone">Speel met je telefoon</button><button type="button" class="btn alt" data-a="lijf">Speel met je lichaam</button></div>'+
-      '<p class="keys">'+(touch?'Op dit scherm: veeg links, rechts, omhoog of omlaag.':'Op dit scherm: gebruik de pijltjestoetsen.')+'</p>'+
+      '<button type="button" class="btn alt" data-a="lijst">Wedstrijd met meer spelers</button><p class="keys">'+(touch?'Op dit scherm: veeg links, rechts, omhoog of omlaag.':'Op dit scherm: gebruik de pijltjestoetsen.')+'</p>'+
       `<div class="links"><button type="button" class="txt" data-a="uitleg">Hoe werkt het?</button><button type="button" class="txt" data-a="mute">Geluid ${mute?'aanzetten':'uitzetten'}</button><a class="txt" href="../joho-gaming/">Terug naar de hal</a></div>`;
+    else if(st==='lobby'&&lob==='lijst')h='<h2>Wie doen er mee?</h2><div>'+M.n.map((n,k)=>`<div class="sp" ${M.n.length<3?'style="grid-template-columns:1fr"':''}><input class="inp" data-n="${k}" maxlength="12" placeholder="Naam speler ${k+1}" aria-label="Naam speler ${k+1}" autocomplete="off" enterkeyhint="next" value="${n}">${M.n.length>2?`<button type="button" data-weg="${k}" aria-label="Speler ${k+1} weghalen">×</button>`:''}</div>`).join('')+
+      (M.n.length<MAXSP?'<button type="button" class="txt" data-a="erbij">Speler toevoegen</button>':'')+'</div><div><p class="lab">Aantal rondes</p><div class="seg vier">'+[1,2,3,5].map(k=>`<button type="button" data-r="${k}" aria-pressed="${k===M.r}">${k}</button>`).join('')+'</div></div>'+lv()+
+      '<p>Je speelt om de beurt. De beste ronde van elke speler telt.</p><div class="row"><button type="button" class="btn" data-m="1" data-a="dev">Op dit scherm</button><button type="button" class="btn" data-m="1" data-a="phone">Met een telefoon</button><button type="button" class="btn" data-m="1" data-a="lijf">Met je lichaam</button></div>'+terug;
+    else if(st==='lobby'&&lob==='beurt')h='<h2>Klaar?</h2>'+nuBlok()+'<button type="button" class="btn" data-a="dev">Start</button>'+terug;
+    else if(st==='done'&&M.on){const w=mStand(),top=w.filter(x=>x.b===w[0].b).map(x=>nm(x.k)),vol=M.klaar?0:1;
+      h=(M.klaar?'<h2>'+(top.length>1?'Gelijkspel: '+top.join(' en ')+'!':top[0]+' wint!')+'</h2>':'')+'<p>'+who+' haalde '+scoreV+' punten, met '+stars+(stars===1?' ster.':' sterren.')+'</p>'+(vol?nuBlok():'')+
+      '<ol class="top5">'+w.map((x,i)=>`<li class="${M.klaar&&x.b===w[0].b?'me':''}"><span>${i+1}. ${nm(x.k)}</span><span>${x.b<0?'–':x.b}</span></li>`).join('')+'</ol>'+
+      (vol&&bodyOn?'<p>'+aanZet()+', sta je klaar? Steek beide armen omhoog.</p>':vol&&ctrl==='phone'?'<p>'+aanZet()+', druk op START op de telefoon.</p>':'')+
+      '<div class="row"><button type="button" class="btn" data-a="'+(vol?'again':'opnieuw')+'">'+(vol?'Start voor '+aanZet():'Nog een wedstrijd')+'</button><button type="button" class="btn alt" data-a="menu">'+(vol?'Wedstrijd stoppen':'Naar het begin')+'</button></div>'}
     else if(st==='lobby'&&lob==='uitleg')h=UITLEG+'<button type="button" class="btn" data-a="menu">Terug naar het begin</button>';
-    else if(st==='lobby'&&lob==='kies')h='<h2>Speel met je lichaam</h2><p>Stap opzij, spring en buk. De camera volgt je. Hoofd tot heupen in beeld is genoeg. De beelden blijven op het apparaat.</p>'+lv()+naam()+
+    else if(st==='lobby'&&lob==='kies')h='<h2>Speel met je lichaam</h2><p>Stap opzij, spring en buk. De camera volgt je. Hoofd tot heupen in beeld is genoeg. De beelden blijven op het apparaat.</p>'+lv()+(M.on?'<p>Iedereen speelt om de beurt voor dezelfde camera.</p>':naam())+
       '<div class="row"><button type="button" class="btn" data-a="body">Camera van dit apparaat</button><button type="button" class="btn alt" data-a="cam">Tablet/telefoon als camera</button></div>'+terug;
     else if(st==='lobby'&&lob==='body')h=volBusy[0]==='!'?'<h2>Dat lukt nog niet</h2><p class="warn">'+volBusy.slice(1)+'</p><button type="button" class="btn" data-a="body">Opnieuw proberen</button>'+terug:
-      '<h2>'+(devName?'Klaar, '+devName+'?':'Klaar?')+'</h2><p class="msg" id="bmsg" aria-live="polite">'+(volBusy||cal||'Ga voor de camera staan')+'</p><p>Sta je goed en sta je stil, dan begint het spel vanzelf.</p>'+terug;
-    else if(st==='lobby'&&lob==='cam')h='<h2>Tablet/telefoon als camera</h2>'+qr(true)+lv()+terug;
+      '<h2>'+(aanZet()||devName?'Klaar, '+(aanZet()||devName)+'?':'Klaar?')+'</h2><p class="msg" id="bmsg" aria-live="polite">'+(volBusy||cal||'Ga voor de camera staan')+'</p><p>Sta je goed en sta je stil, dan begint het spel vanzelf.</p>'+terug;
+    else if(st==='lobby'&&lob==='cam')h='<h2>Tablet/telefoon als camera</h2>'+nuBlok()+qr(true)+lv()+terug;
     else if(st==='pause'&&bodyOn&&lostP&&(ctrl==='body'||phones.has(turn)))h='<h2>Ik zie je even niet goed</h2><p class="msg" id="bmsg" aria-live="polite">'+(cal||'Ga voor de camera staan')+'</p><p>Sta even stil, dan gaan we verder.</p><button type="button" class="btn alt" data-a="menu">Stoppen</button>';
-    else if(st==='lobby')h='<h2>Telefoon koppelen</h2>'+qr()+lv()+'<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
+    else if(st==='lobby')h='<h2>Telefoon koppelen</h2>'+nuBlok()+qr()+lv()+'<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
     else if(st==='pause'){const weg=ctrl==='phone'&&!phones.has(turn);
       h='<h2>Pauze</h2>'+(weg?'<p>De telefoon is even weg. Open de pagina op je telefoon weer, of scan de code opnieuw.</p>'+qr(bodyOn):'')+
-      '<div class="row">'+(weg?'<button type="button" class="btn" data-a="takeover">Verder op dit scherm</button>':'<button type="button" class="btn" data-a="resume">Verder spelen</button>')+'<button type="button" class="btn alt" data-a="menu">Stoppen</button></div>'}
+      '<div class="row">'+(weg?'<button type="button" class="btn" data-a="takeover">Verder op dit scherm</button>':'<button type="button" class="btn" data-a="resume">Verder spelen</button>')+'<button type="button" class="btn alt" data-a="menu">'+(M.on?'Wedstrijd stoppen':'Stoppen')+'</button></div>'}
     else if(st==='done')h='<h2>'+(place===1?'Nieuw record!':place?'Plek '+place+' in de top 5!':'Goed gespeeld!')+'</h2><p>'+(who?who+' haalde ':'Je haalde ')+scoreV+' punten, met '+stars+(stars===1?' ster.':' sterren.')+'</p>'+
       '<ol class="top5">'+top5.map((x,i)=>`<li class="${x.me?'me':''}"><span>${i+1}. ${cleanName(x.n)}</span><span>${x.s|0}</span></li>`).join('')+'</ol>'+
       (bodyOn?'<p>Steek beide armen omhoog voor de volgende beurt.</p>'+(ctrl==='body'?naam():''):ctrl==='phone'?'<p>Druk op START op je telefoon. Ook iemand anders mag nu.</p>':'')+
@@ -766,23 +795,31 @@ async function game(){
     el.innerHTML=h;
   }
   $('menu').addEventListener('click',e=>{
-    const b=e.target.closest('button');if(!b)return;audio();
+    const b=e.target.closest('button');if(!b)return;audio();if(document.activeElement&&document.activeElement.tagName==='INPUT')document.activeElement.blur();
     const a=b.dataset.a;
+    if(b.dataset.weg){M.n.splice(+b.dataset.weg,1);panel();return}
+    if(b.dataset.r){M.r=+b.dataset.r;panel();return}
+    if(b.dataset.m){mStart();if(a==='dev'){ctrl='dev';bodyOn=false;lob='beurt';set('lobby');return}}
     if(b.dataset.l){level=b.dataset.l;save('level',level);panel()}
     else if(a==='dev'){ctrl='dev';bodyOn=false;begin(devName)}
+    else if(a==='lijst'){M.on=false;lob='lijst';ctrl='dev';st='lobby';set('lobby')}
+    else if(a==='erbij'){M.n.push('');panel();const f=$('panel').querySelectorAll('[data-n]');f[f.length-1].focus()}
+    else if(a==='opnieuw'){mStart();if(bodyOn||ctrl==='phone'&&phones.has(turn)){if(!bodyOn){lob='phone';st='lobby';reset();set('lobby')}else again()}else{ctrl='dev';lob='beurt';st='lobby';reset();set('lobby')}}
     else if(a==='uitleg'){lob='uitleg';ctrl='dev';st='lobby';set('lobby');$('menu').scrollTop=0}
     else if(a==='lijf'){lob='kies';ctrl='dev';st='lobby';set('lobby')}
     else if(a==='body')bodyStart();
     else if(a==='cam'){lob='cam';ctrl='phone';bodyOn=true;cal='';ensurePeer();set('lobby')}
     else if(a==='phone'){lob='phone';bodyOn=false;ctrl='phone';ensurePeer();if(st!=='lobby'){const d=st==='done';st='lobby';if(d)reset();set('lobby')}}
-    else if(a==='menu'){st='menu';bodyOn=false;lostP=false;reset();set('menu');ctrl='dev'}
+    else if(a==='menu'){M.on=M.klaar=false;st='menu';bodyOn=false;lostP=false;reset();set('menu');ctrl='dev'}
     else if(a==='mute'){mute=!mute;save('mute',mute);panel()}
     else if(a==='resume')verder();
     else if(a==='takeover'){ctrl='dev';bodyOn=false;resume()}
     else if(a==='again'){if(ctrl==='phone'&&!phones.has(turn)){ctrl='dev';bodyOn=false}again()}
     else if(a==='retry'){try{peer&&peer.destroy()}catch(x){}peer=null;ensurePeer();panel()}
   });
-  $('menu').addEventListener('input',e=>{if(e.target.id==='dName'){devName=cleanName(e.target.value);save('name',devName)}});
+  $('menu').addEventListener('input',e=>{if(e.target.dataset.n)M.n[+e.target.dataset.n]=cleanName(e.target.value);
+    if(e.target.id==='dName'){devName=cleanName(e.target.value);save('name',devName)}});
+  $('menu').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.dataset.n)return;e.preventDefault();const f=[...$('panel').querySelectorAll('[data-n]')],i=f.indexOf(e.target);if(f[i+1])f[i+1].focus();else{e.target.blur();panel()}});
   $('bPause').onclick=()=>pause();
   addEventListener('keydown',e=>{
     if(e.target.tagName==='INPUT')return;
@@ -808,7 +845,7 @@ async function game(){
     /* haperend apparaat? dan iets minder scherp tekenen */
     if(!document.hidden&&raw<.5){frames++;if(raw>.024)slow++;if(frames>=120){if(slow>70&&dpr>.8){dpr=Math.max(.75,dpr*.8);size()}frames=slow=0}}
   }
-  window.__run={bodyStart,get vol(){return vol},get cal(){return cal},get s(){return{st,lane,dist,speed,lives,stars,scoreV,py,slide,phones:phones.size,room,turn,obs:obs.length,rows,who}},obs:()=>obs.map(o=>({type:o.type,ln:o.ln,z:o.z,len:o.len,row:o.row})),act,goLane,way,tick,hold:v=>{held=v},dry:v=>{dry=v},jump:v=>{dist=v;drop(obs);drop(items);drop(props);obs=[];items=[];props=[];nextRow=v+25;nextProp=[v-8,v-6];nextArch=Math.ceil(v/3.6)*3.6-3.6;spawn()},calls:()=>renderer.info.render};
+  window.__run={M,bodyStart,get vol(){return vol},get cal(){return cal},get s(){return{st,lane,dist,speed,lives,stars,scoreV,py,slide,phones:phones.size,room,turn,obs:obs.length,rows,who}},obs:()=>obs.map(o=>({type:o.type,ln:o.ln,z:o.z,len:o.len,row:o.row})),act,goLane,way,tick,hold:v=>{held=v},dry:v=>{dry=v},jump:v=>{dist=v;drop(obs);drop(items);drop(props);obs=[];items=[];props=[];nextRow=v+25;nextProp=[v-8,v-6];nextArch=Math.ceil(v/3.6)*3.6-3.6;spawn()},calls:()=>renderer.info.render};
   reset();panel();requestAnimationFrame(t=>{last=t;loop(t)});
 }
 });
