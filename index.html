@@ -61,6 +61,14 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
 .top5 li{display:flex;justify-content:space-between;gap:12px;padding:4px 14px;border-radius:10px;font-variant-numeric:tabular-nums}
 .top5 li.me{background:var(--sun);color:var(--deep)}
 .keys{color:var(--ice)}
+/* camera in beeld */
+#pip{position:absolute;left:18px;bottom:18px;width:clamp(130px,20vw,300px);aspect-ratio:4/3;border-radius:18px;background:var(--deep);pointer-events:none}
+#pip.groot{z-index:2;left:auto;right:4vw;bottom:auto;top:50%;transform:translateY(-50%);width:min(46vw,900px)}
+@media(max-width:900px){#pip.groot{top:auto;bottom:12px;right:50%;transform:translateX(50%);width:min(70vw,38vh)}}
+video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.msg{font-size:clamp(26px,5.4vmin,58px);font-weight:800;line-height:1.1;min-height:2.2em}
+#cCam{flex:1;min-height:0;width:100%;border-radius:32px;background:var(--deep)}
+.cam #cMsg{font-size:clamp(24px,5.4vmin,48px);line-height:1.15}
 /* telefoon */
 #ctl{background:var(--night);display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));gap:10px;touch-action:none}
 #cTop{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;font-size:20px}
@@ -94,10 +102,12 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
     </div>
     <div id="hint" hidden></div>
   </div>
+  <canvas id="pip" hidden></canvas>
   <div id="zone"></div>
   <div id="big" hidden></div>
   <div id="menu"><div id="panel"><h1>IJsrun</h1><p>Even laden…</p></div></div>
 </div>
+<video id="v" playsinline muted></video>
 <div id="ctl" hidden>
   <div id="cTop"><span id="cInfo">IJsrun</span><button type="button" id="cPause" hidden>Pauze</button></div>
   <p id="cMsg">Verbinden met het spel…</p>
@@ -106,6 +116,7 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
     <div class="seg"><button type="button" id="mSwipe">Vegen of tikken</button><button type="button" id="mTilt">Kantelen</button></div>
     <button type="button" class="btn" id="cStart" hidden>START</button>
   </div>
+  <canvas id="cCam" hidden></canvas>
   <div id="pad" aria-label="Besturing">
     <svg class="U" viewBox="0 0 24 24"><path fill="#d9efff" d="M12 3 22 15H15V21H9V15H2z"/></svg>
     <svg class="D" viewBox="0 0 24 24"><path fill="#d9efff" d="M12 21 2 9H9V3H15V9H22z"/></svg>
@@ -124,6 +135,7 @@ const clamp=(v,a,z)=>Math.max(a,Math.min(z,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const PRE='lmi-ijsrun-';
 const JOIN=(new URLSearchParams(location.search).get('join')||'').replace(/[^A-Za-z0-9]/g,'').slice(0,12).toUpperCase();
+const CAM=new URLSearchParams(location.search).get('cam')==='1';
 const load=(k,d)=>{try{const v=localStorage.getItem('ijsrun-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem('ijsrun-'+k,JSON.stringify(v))}catch(e){}};
 const cleanName=s=>String(s==null?'':s).replace(/[<>&"']/g,'').trim().slice(0,12);
@@ -148,9 +160,9 @@ if(JOIN)controller();else game();
    TELEFOON: DE CONTROLLER
    ===================================================================== */
 function controller(){
-  $('game').hidden=true;$('ctl').hidden=false;document.title='IJsrun-controller';
+  $('game').hidden=true;$('ctl').hidden=false;document.title=CAM?'IJsrun-camera':'IJsrun-controller';if(CAM){$('ctl').classList.add('cam');$('pad').hidden=true;$('cCam').hidden=false;$('cSet').querySelector('.seg').hidden=true}
   const CID=Math.random().toString(36).slice(2,10);
-  let peer=null,conn=null,on=false,tries=0,timer=0,S={s:'menu',me:false};
+  let peer=null,conn=null,on=false,tries=0,timer=0,S={s:'menu',me:false},vol=null,camAan=false,uitleg='';
   let mode=load('mode','swipe')==='tilt'?'tilt':'swipe',name=cleanName(load('name',''));
   const msg=t=>{$('cMsg').textContent=t};
   const vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
@@ -159,7 +171,7 @@ function controller(){
   $('cName').addEventListener('input',()=>{name=cleanName($('cName').value);save('name',name);send({t:'name',n:name})});
   $('cName').addEventListener('keydown',e=>{if(e.key==='Enter')$('cName').blur()});
 
-  function lost(t){on=false;msg(t);$('cStart').hidden=false;$('cStart').textContent='OPNIEUW VERBINDEN';$('cSet').hidden=false;$('cPause').hidden=true}
+  function lost(t){on=false;if(vol)vol.set('stil');msg(t);$('cStart').hidden=false;$('cStart').textContent='OPNIEUW VERBINDEN';$('cSet').hidden=false;$('cPause').hidden=true}
   function retry(t){if(!on&&tries>=3){lost(t);return}on=false;tries++;clearTimeout(timer);msg('Verbinding zoeken…');timer=setTimeout(connect,900)}
   function connect(){
     if(!window.Peer){lost('De verbinding kon niet laden. Controleer je internet en ververs de pagina.');return}
@@ -181,10 +193,33 @@ function controller(){
   function data(d){
     if(!d||typeof d!=='object')return;
     if(d.t==='vib'){vib(Number(d.ms)||40);return}
-    if(d.t==='st'){S={s:String(d.s),me:!!d.me,who:cleanName(d.who),score:d.score|0,place:d.place|0};render()}
+    if(d.t==='st'){S={s:String(d.s),me:!!d.me,lost:!!d.lost,who:cleanName(d.who),score:d.score|0,place:d.place|0};render()}
+  }
+  /* tablet als camera: volgt de speler en geeft alleen de bewegingen door */
+  function camRender(){
+    const mijn=S.me&&(S.s==='run'||S.s==='count'),bezet=!S.me&&(S.s==='run'||S.s==='count'||S.s==='pause');
+    $('cInfo').textContent=name||'IJsrun-camera';$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));$('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
+    $('cSet').hidden=S.me&&(mijn||S.s==='pause')||(camAan&&S.s!=='done');
+    $('cStart').hidden=camAan;if(!camAan)$('cStart').textContent='CAMERA AANZETTEN';
+    if(!camAan){vol&&vol.set('stil');msg('Verbonden! Zet de tablet rechtop neer, met het scherm naar de speler.');return}
+    vol.set(bezet||S.s==='menu'?'stil':mijn?'speel':S.s==='done'&&S.me?'klaar':S.s==='pause'&&!S.lost?'stil':'zoek');
+    if(bezet)msg((S.who||'Iemand anders')+' is nu aan de beurt.');else if(mijn)msg('Kijk naar het grote scherm.');
+    else if(vol.phase==='klaar')msg(S.score+' punten! Steek beide armen omhoog voor de volgende beurt.');
+    else if(vol.phase==='stil')msg(S.s==='menu'?'Kies op het grote scherm: Speel met je lichaam.':'Pauze.');else msg(uitleg||'Ga voor de camera staan');
+  }
+  async function camStart(){
+    const b=$('cStart');b.disabled=true;awake();
+    try{if(!vol){const M=await import('./beweging.js?v=2');vol=new M.Volger($('v'),{
+      status:t=>{uitleg=t;msg(t);send({t:'cal',m:t})},ready:()=>{vib(80);send({t:'start',body:1})},move:m=>send(m==='U'||m==='D'?{t:'a',d:m}:{t:'lane',n:'LMR'.indexOf(m)}),
+      lost:()=>send({t:'lost'}),again:()=>{}});vol.canvas=$('cCam')}
+      const fout=await vol.cam.start(t=>{b.textContent=t});b.disabled=false;
+      if(fout){msg(fout);b.textContent='OPNIEUW PROBEREN';return}
+      camAan=true;if(on)camRender();
+    }catch(e){b.disabled=false;b.textContent='OPNIEUW PROBEREN';msg('De herkenning kon niet laden. Controleer je internet.')}
   }
   function render(){
     if(!on)return;
+    if(CAM){camRender();return}
     const spelen=S.s==='run'||S.s==='count',mijn=S.me&&(spelen||S.s==='pause');
     $('cSet').hidden=mijn;$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));
     $('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
@@ -199,6 +234,7 @@ function controller(){
   }
   function setMode(m){mode=m;save('mode',m);$('mSwipe').setAttribute('aria-pressed',m==='swipe');$('mTilt').setAttribute('aria-pressed',m==='tilt');
     $('pad').classList.toggle('tilt',m==='tilt');$('cLane').hidden=m!=='tilt';render()}
+  if(CAM)window.__cam={get vol(){return vol},start:camStart,fake:async()=>{const M=await import('./beweging.js?v=2');Object.assign(M.Camera.prototype,{start:async()=>null})}};
 
   /* Kantelen: hoe schuin houd je de telefoon? iPhone en Android tellen de richting andersom,
      daarom kijken we eerst welke kant 'boven' is. Drie standen = drie banen. */
@@ -224,6 +260,7 @@ function controller(){
   $('mTilt').onclick=()=>{setMode('tilt');askMotion()};
   $('cStart').onclick=()=>{
     if(!on){tries=0;connect();return}
+    if(CAM){$('cName').blur();camStart();return}
     if(mode==='tilt')askMotion();awake();$('cName').blur();send({t:'start'});if(mode==='tilt')send({t:'lane',n:lane});
   };
   $('cPause').onclick=()=>send({t:'pause'});
@@ -251,6 +288,9 @@ async function game(){
     gewoon:{label:'Gewoon',v0:14,v1:25,gap:1.7,gapMin:1.15,lives:3,hint:false},
     snel:{label:'Snel',v0:19,v1:33,gap:1.35,gapMin:.92,lives:3,hint:false}
   };
+  /* Met je lichaam reageer je trager dan met je duim (in de test 1,4 tot 2,1 seconde).
+     Daarom: lager tempo, meer ruimte tussen de hindernissen en altijd aanwijzingen. */
+  const LIJF=Object.fromEntries(Object.entries(LEVELS).map(([k,l])=>[k,{...l,v0:l.v0*.75,v1:l.v1*.72,gap:l.gap*1.55,gapMin:k==='rustig'?3.1:l.gapMin*1.65,lives:5,hint:true}]));
   const LANE=2.3,JUMP=9.2,GRAV=25,SLIDE=.8,ZONE_LEN=420;
   const ZONES=[
     {n:'Dennenbos',top:0x3f97e6,hor:0xd3ecff,hill:0x9cc4ea,gnd:0xf4faff,sun:0xfff3dc,si:2.1,amb:1.5,star:0},
@@ -407,9 +447,10 @@ async function game(){
   /* ---------- toestand ---------- */
   let st='menu',ctrl='dev',level=load('level','rustig');if(!LEVELS[level])level='rustig';
   let clock=0,dist=0,speed=8,lane=1,px=0,py=0,vy=0,slide=0,want='',wantT=0,lives=3,stars=0,safe=0,magnet=0,shake=0,runT=0,rows=0,nextRow=0,nextProp=[0,0],nextArch=0,lastFree=1,cnt=0,zoneI=-1;
+  let bodyOn=false,lob='phone',lostP=false,cal='',vol=null,volBusy='',grav=GRAV;
   let who='',scoreV=0,place=0,obs=[],items=[],props=[];
   let devName=cleanName(load('name',''));
-  const L=()=>LEVELS[level];
+  const L=()=>(bodyOn?LIJF:LEVELS)[level];
   const demo=()=>st==='menu'||st==='lobby'||st==='done';
 
   function put(geo,x,y,z,mat=MAT){const m=new T.Mesh(geo,mat);m.position.set(x,y,-z);m.frustumCulled=false;scene.add(m);return m}
@@ -431,8 +472,14 @@ async function game(){
     let len=0,free=pick([0,1,2]);
     /* de vrije baan verspringt vaak, zodat je echt moet bewegen */
     if(free===lastFree&&Math.random()<.6)free=pick(others(free));
+    if(bodyOn&&Math.abs(free-lastFree)===2)free=1; /* nooit twee banen tegelijk hoeven stappen */
     if(rows<=3){ /* rustig begin: van elk soort eentje */
       if(rows===1){free=pick([0,2]);addObs('wall',1,z)}else addObs(rows===2?'low':'high',free,z);
+    }else if(bodyOn&&r>=.34&&r<.82){
+      /* één beweging per rij: uitwijken óf springen óf bukken, nooit twee achter elkaar */
+      const mid=r<.52?'plow':'wall',zacht=pick(['low','high']);
+      if(free===1){addObs(mid,0,z);addObs('wall',2,z)}else{addObs(mid,1,z);addObs(zacht,2-free,z)}
+      if(mid==='plow')len=6.9;
     }else if(r<.17){for(let i=0;i<3;i++)addObs('low',i,z)}
     else if(r<.34){for(let i=0;i<3;i++)addObs('high',i,z)}
     else if(r<.52){len=6.9;const o=others(free);addObs('plow',o[0],z);addObs(Math.random()<t?'plow':pick(['wall','low','high']),o[1],z)}
@@ -472,8 +519,10 @@ async function game(){
   }
   function goLane(n){if(st!=='run'&&st!=='count')return;n=clamp(n|0,0,2);if(n!==lane){lane=n;SND.move()}}
   function doWant(){
-    if(want==='U'&&py<=.02){vy=JUMP;slide=0;want='';SND.jump();burst(px,.1,.2,8,0xffffff,3)}
-    else if(want==='D'){if(py>.02)vy=Math.min(vy,-14);slide=SLIDE;want='';SND.slide()}
+    /* Spring of buk je met je lichaam iets te vroeg, dan zweeft of glijdt de pinguïn door tot de hindernis voorbij is. */
+    const hulp=type=>{if(!bodyOn)return 0;let b=null;for(const o of obs)if(!o.hit&&o.ln===lane&&o.z-dist>-.3&&(!b||o.z<b.z))b=o;const t=b&&b.type===type?(b.z-dist)/speed:9;return t<1.6?t:0};
+    if(want==='U'&&py<=.02){const A=Math.max(2*JUMP/GRAV,hulp('low')+.38),top=1.7+.3*(A-.74);vy=4*top/A;grav=2*vy/A;slide=0;want='';SND.jump();burst(px,.1,.2,8,0xffffff,3)}
+    else if(want==='D'){if(py>.02)vy=Math.min(vy,-14);slide=Math.max(SLIDE,hulp('high')+.45);want='';SND.slide()}
   }
   function hurt(o){
     o.hit=true;lives--;safe=1.7;shake=.5;speed*=.72;magnet=0;SND.hit();burst(px,1,-.5,26,0xffffff,8);phone({t:'vib',ms:lives>0?120:350});
@@ -490,7 +539,7 @@ async function game(){
     dist+=speed*dt;
     if(demo())autopilot();
     px+=((lane-1)*LANE-px)*Math.min(1,dt*15);
-    if(py>0||vy>0){vy-=GRAV*dt;py+=vy*dt;if(py<=0){py=0;vy=0;if(live)burst(px,.05,.2,5,0xffffff,2.4)}}
+    if(py>0||vy>0){vy-=grav*dt;py+=vy*dt;if(py<=0){py=0;vy=0;if(live)burst(px,.05,.2,5,0xffffff,2.4)}}
     if(slide>0&&py<=.3)slide-=dt;
     if(wantT>0){wantT-=dt;if(want)doWant();if(wantT<=0)want=''}
     safe=Math.max(0,safe-dt);magnet=Math.max(0,magnet-dt);
@@ -513,7 +562,7 @@ async function game(){
   function autopilot(){ /* de pinguïn speelt zelf achter het menu */
     let best=null;for(const o of obs){const d=o.z-dist;if(o.ln===lane&&d+o.len>-.5&&(!best||o.z<best.z))best=o}
     if(!best)return;const d=best.z-dist;
-    if(best.type==='low'&&d<2.9&&d>0&&py===0){vy=JUMP}
+    if(best.type==='low'&&d<2.9&&d>0&&py===0){vy=JUMP;grav=GRAV}
     else if(best.type==='high'&&d<2&&d>-1)slide=.25;
     else if((best.type==='wall'||best.type==='plow')&&d<9&&d>-7){const n=way(best);if(n!=null)lane=n}
   }
@@ -584,31 +633,45 @@ async function game(){
     if(st==='run'&&(L().hint||dist<130)){
       let b=null;for(const o of obs)if(!o.hit&&o.ln===lane&&o.z-dist>.4&&(!b||o.z<b.z))b=o;
       const t=b?(b.z-dist)/speed:9;
-      if(b&&t<(L().hint?1.35:1.1)){if(b.type==='low'){if(py<=.02)h='U'}else if(b.type==='high'){if(slide<=0)h='D'}else{const n=way(b);if(n!=null)h=n<lane?'L':'R'}}
+      if(b&&t<(bodyOn?(b.type==='low'||b.type==='high'?2.5:3.1):L().hint?1.35:1.1)){if(b.type==='low'){if(py<=.02)h='U'}else if(b.type==='high'){if(slide<=0)h='D'}else{const n=way(b);if(n!=null)h=n<lane?'L':'R'}}
     }
     if(h!==hk){hk=h;$('hint').hidden=!h;if(h)$('hint').innerHTML='<svg viewBox="0 0 24 24"><path fill="'+(h==='U'?'#ffa54a':h==='D'?'#7fc0ff':'#ffc53d')+'" d="'+ARW[h]+'"/></svg>'+WORD[h]}
   }
 
   /* ---------- verloop ---------- */
-  function set(s){st=s;$('menu').hidden=s==='run'||s==='count';$('hud').hidden=!(s==='run'||s==='count'||s==='pause');$('bPause').hidden=s!=='run';if(s!=='run'){hk='';$('hint').hidden=true}panel();push()}
-  function begin(name){who=name;st='count';reset();set('count');cnt=3.2;awake()}
-  function again(){begin(ctrl==='phone'?(phones.get(turn)||{}).name||'':devName)}
-  function pause(){if(st==='count')cnt=3.2;if(st==='run'||st==='count')set('pause')}
-  function resume(){if(st!=='pause')return;set('count');cnt=3.2}
+  function set(s){st=s;$('menu').hidden=s==='run'||s==='count';$('hud').hidden=!(s==='run'||s==='count'||s==='pause');$('bPause').hidden=s!=='run';if(s!=='run'){hk='';$('hint').hidden=true}if(ctrl==='body'&&vol)volg();panel();push()}
+  function volg(){const p=st==='run'||st==='count'?'speel':st==='done'?'klaar':st==='lobby'&&lob==='body'&&!volBusy?'zoek':st==='pause'&&lostP?'zoek':'stil';vol.set(p);
+    if(st==='menu')vol.cam.stop();$('pip').hidden=!vol.cam.on&&!vol.nep;$('pip').classList.toggle('groot',st==='lobby'||st==='pause')}
+  function begin(name){who=name;lostP=false;st='count';reset();set('count');cnt=3.2;awake()}
+  function again(){if(bodyOn){lob=ctrl==='body'?'body':'cam';st='lobby';cal='';reset();set('lobby');return}begin(ctrl==='phone'?(phones.get(turn)||{}).name||'':devName)}
+  function pause(weg){lostP=!!weg;if(st==='count')cnt=3.2;if(st==='run'||st==='count')set('pause')}
+  function resume(){if(st!=='pause')return;lostP=false;set('count');cnt=3.2}
   function finish(){
-    const all=load('top-'+level,[]).filter(x=>x&&x.s>=0),me={n:who||'Speler',s:scoreV,me:1};
+    const all=load(topK(),[]).filter(x=>x&&x.s>=0),me={n:who||'Speler',s:scoreV,me:1};
     all.push(me);all.sort((a,b)=>b.s-a.s);const i=all.indexOf(me);place=i<5&&scoreV>0?i+1:0;
-    top5=all.slice(0,5);save('top-'+level,top5.map(({n,s})=>({n,s})));SND.end();
+    top5=all.slice(0,5);save(topK(),top5.map(({n,s})=>({n,s})));SND.end();
     $('zone').classList.remove('on');safe=0;set('done');
   }
   let top5=[];
+  const topK=()=>'top-'+(bodyOn?'lijf-':'')+level;
+  /* ---------- met je lichaam spelen, camera van dit apparaat ---------- */
+  function calSay(t){cal=t;const e=$('bmsg');if(e)e.textContent=t}
+  const HANDS={status:calSay,ready(){if(st==='lobby'||st==='done'){bodyOn=true;begin(devName)}else if(st==='pause'&&lostP){resume();goLane(1)}},
+    move(m){if(m==='U'||m==='D')act(m);else goLane('LMR'.indexOf(m))},lost(){if(st==='run'||st==='count')pause(true)},again(){if(st==='done')again()}};
+  async function bodyStart(nep){
+    ctrl='body';lob='body';bodyOn=true;volBusy='Camera starten…';st='lobby';reset();set('lobby');awake();let fout='';
+    try{const M=await import('./beweging.js?v=2');if(!vol){vol=new M.Volger($('v'),HANDS);vol.canvas=$('pip')}vol.nep=!!nep;
+      fout=nep?null:await vol.cam.start(t=>{volBusy=t;calSay(t)})}catch(e){console.error(e);fout='De herkenning kon niet laden. Controleer je internet en probeer het opnieuw.'}
+    if(st!=='lobby'||lob!=='body'){if(vol&&st==='menu')vol.cam.stop();return}
+    volBusy='';if(fout){cal='';volBusy='!'+fout}set('lobby');
+  }
 
   /* ---------- telefoons: iedereen mag koppelen, wie op START drukt is aan de beurt ---------- */
   const phones=new Map();let peer=null,room='',ready=false,netErr='',turn='';
   const code6=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return [...crypto.getRandomValues(new Uint32Array(6))].map(x=>A[x%A.length]).join('')};
   const say=(p,m)=>{if(p&&p.c.open)try{p.c.send(m)}catch(e){}};
   const phone=m=>say(phones.get(turn),m);
-  function push(){for(const [id,p] of phones)say(p,{t:'st',s:st,me:ctrl==='phone'&&id===turn,who,score:scoreV,place})}
+  function push(){for(const [id,p] of phones)say(p,{t:'st',s:st,lost:lostP,me:ctrl==='phone'&&id===turn,who,score:scoreV,place})}
   function ensurePeer(){
     if(peer&&!peer.destroyed)return;
     if(!window.Peer){netErr='lib';return}
@@ -631,61 +694,78 @@ async function game(){
       if(e.type==='unavailable-id'){try{me.destroy()}catch(x){}peer=null;ensurePeer();return}
       if(!ready){netErr=e.type||'fout';panel()}});
   }
-  function gone(id){phones.delete(id);if(id===turn&&ctrl==='phone'&&(st==='run'||st==='count'))pause();else panel()}
+  function gone(id){phones.delete(id);if(id===turn&&ctrl==='phone'&&(st==='run'||st==='count'))pause(bodyOn);else panel()}
   setInterval(()=>{const n=performance.now();for(const [id,p] of phones)if(n-p.seen>6000){gone(id);try{p.c.close()}catch(e){}}},1500);
   function net(id,p,d){
     if(!d||typeof d!=='object')return;
     if(d.t==='name'){const n=cleanName(d.n);if(n!==p.name){p.name=n;panel()}}
-    else if(d.t==='start'){if(st==='menu'||st==='lobby'||st==='done'){ctrl='phone';turn=id;begin(p.name)}}
+    else if(d.t==='start'){if(d.body?lob==='cam'&&ctrl==='phone'&&(st==='lobby'||st==='done'):(st==='menu'||st==='lobby'||st==='done')&&ctrl!=='body'){ctrl='phone';turn=id;bodyOn=!!d.body;begin(p.name)}
+      else if(st==='pause'&&lostP&&id===turn){resume();goLane(1)}}
+    else if(d.t==='cal'){if((st==='lobby'&&lob==='cam')||(st==='pause'&&id===turn))calSay(String(d.m||'').slice(0,90))}
     else if(id!==turn||ctrl!=='phone')return;
     else if(d.t==='a'){if('LRUD'.includes(d.d))act(d.d)}
     else if(d.t==='lane')goLane(Number(d.n)||0);
-    else if(d.t==='pause'){if(st==='run')pause();else if(st==='pause')resume()}
+    else if(d.t==='lost'){if(st==='run'||st==='count')pause(true)}
+    else if(d.t==='pause'){if(st==='run')pause();else if(st==='pause')verder()}
   }
 
+  /* verder na een pauze: met je lichaam eerst weer even stilstaan voor de camera */
+  function verder(){if(bodyOn&&(ctrl==='body'||phones.has(turn))){lostP=true;cal='';set('pause')}else resume()}
+
   /* ---------- schermen ---------- */
-  function qr(){
+  function qr(cam){
     const ok=location.protocol==='https:'||/^(localhost|127\.)/.test(location.hostname);
     if(!/^https?:$/.test(location.protocol)||!ok)return '<p class="warn">Je telefoon koppelen kan pas als het spel online staat, bijvoorbeeld op GitHub Pages.</p>';
     if(!window.Peer||!window.qrcode||netErr==='lib')return '<p class="warn">De koppeling kon niet laden. Controleer je internet en ververs de pagina.</p>';
     if(netErr)return '<p class="warn">De koppeldienst reageert niet.</p><button type="button" class="btn alt" data-a="retry">Opnieuw proberen</button>';
     if(!ready)return '<p>Even verbinden…</p>';
-    const q=window.qrcode(0,'M');q.addData(location.origin+location.pathname+'?join='+room);q.make();
+    const q=window.qrcode(0,'M');q.addData(location.origin+location.pathname+'?join='+room+(cam?'&cam=1':''));q.make();
     const namen=[...phones.values()].map((p,i)=>p.name||'Telefoon '+(i+1));
-    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(namen.length?'<p>Klaar om te spelen: '+namen.join(', ')+'.</p><p class="keys">Wie op START drukt, is aan de beurt.</p>':'<p>Scan de code met je telefoon. Iedereen die wil meedoen, scant dezelfde code.</p>')+'</div></div>';
+    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(cam?(namen.length?'<p class="msg" id="bmsg">'+(cal||'Tik op de tablet op CAMERA AANZETTEN')+'</p>':'<p>Scan de code met de tablet. Zet hem daarna rechtop onder de tv, met het scherm naar je toe.</p>'):namen.length?'<p>Klaar om te spelen: '+namen.join(', ')+'.</p><p class="keys">Wie op START drukt, is aan de beurt.</p>':'<p>Scan de code met je telefoon. Iedereen die wil meedoen, scant dezelfde code.</p>')+'</div></div>';
   }
   const lv=()=>'<div><p class="lab">Tempo</p><div class="seg">'+Object.keys(LEVELS).map(k=>`<button type="button" data-l="${k}" aria-pressed="${k===level}">${LEVELS[k].label}</button>`).join('')+'</div></div>';
   const touch=matchMedia('(pointer:coarse)').matches;
+  const terug='<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
+  const naam=()=>`<input class="inp" id="dName" maxlength="12" placeholder="Naam van de speler" aria-label="Naam van de speler" autocomplete="off" value="${devName}">`;
   function panel(){
     const el=$('panel');if(st==='run'||st==='count')return;
     if(el.contains(document.activeElement)&&document.activeElement.id==='dName')return;
     let h='';
     if(st==='menu')h='<h1>IJsrun</h1><p>Ontwijk, spring en glijd. Pak zoveel mogelijk sterren.</p>'+lv()+
       `<input class="inp" id="dName" maxlength="12" placeholder="Jouw naam (voor de top 5)" aria-label="Jouw naam" autocomplete="off" value="${devName}">`+
-      '<div class="row"><button type="button" class="btn" data-a="dev">Speel op dit scherm</button><button type="button" class="btn alt" data-a="phone">Speel met je telefoon</button></div>'+
+      '<div class="row"><button type="button" class="btn" data-a="dev">Speel op dit scherm</button><button type="button" class="btn alt" data-a="phone">Speel met je telefoon</button><button type="button" class="btn alt" data-a="lijf">Speel met je lichaam</button></div>'+
       '<p class="keys">'+(touch?'Op dit scherm: veeg links, rechts, omhoog of omlaag.':'Op dit scherm: gebruik de pijltjestoetsen.')+'</p>'+
       `<button type="button" class="txt" data-a="mute" style="align-self:flex-start">Geluid ${mute?'aanzetten':'uitzetten'}</button>`;
+    else if(st==='lobby'&&lob==='kies')h='<h2>Speel met je lichaam</h2><p>Stap opzij, spring en buk. De camera volgt je. Hoofd tot heupen in beeld is genoeg. De beelden blijven op het apparaat.</p>'+lv()+naam()+
+      '<div class="row"><button type="button" class="btn" data-a="body">Camera van dit apparaat</button><button type="button" class="btn alt" data-a="cam">Tablet als camera</button></div>'+terug;
+    else if(st==='lobby'&&lob==='body')h=volBusy[0]==='!'?'<h2>Dat lukt nog niet</h2><p class="warn">'+volBusy.slice(1)+'</p><button type="button" class="btn" data-a="body">Opnieuw proberen</button>'+terug:
+      '<h2>'+(devName?'Klaar, '+devName+'?':'Klaar?')+'</h2><p class="msg" id="bmsg" aria-live="polite">'+(volBusy||cal||'Ga voor de camera staan')+'</p><p>Sta je goed en sta je stil, dan begint het spel vanzelf.</p>'+terug;
+    else if(st==='lobby'&&lob==='cam')h='<h2>Tablet als camera</h2>'+qr(true)+lv()+terug;
+    else if(st==='pause'&&bodyOn&&lostP&&(ctrl==='body'||phones.has(turn)))h='<h2>Ik zie je even niet goed</h2><p class="msg" id="bmsg" aria-live="polite">'+(cal||'Ga voor de camera staan')+'</p><p>Sta even stil, dan gaan we verder.</p><button type="button" class="btn alt" data-a="menu">Stoppen</button>';
     else if(st==='lobby')h='<h2>Telefoon koppelen</h2>'+qr()+lv()+'<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
     else if(st==='pause'){const weg=ctrl==='phone'&&!phones.has(turn);
-      h='<h2>Pauze</h2>'+(weg?'<p>De telefoon is even weg. Open de pagina op je telefoon weer, of scan de code opnieuw.</p>'+qr():'')+
+      h='<h2>Pauze</h2>'+(weg?'<p>De telefoon is even weg. Open de pagina op je telefoon weer, of scan de code opnieuw.</p>'+qr(bodyOn):'')+
       '<div class="row">'+(weg?'<button type="button" class="btn" data-a="takeover">Verder op dit scherm</button>':'<button type="button" class="btn" data-a="resume">Verder spelen</button>')+'<button type="button" class="btn alt" data-a="menu">Stoppen</button></div>'}
     else if(st==='done')h='<h2>'+(place===1?'Nieuw record!':place?'Plek '+place+' in de top 5!':'Goed gespeeld!')+'</h2><p>'+(who?who+' haalde ':'Je haalde ')+scoreV+' punten, met '+stars+(stars===1?' ster.':' sterren.')+'</p>'+
       '<ol class="top5">'+top5.map((x,i)=>`<li class="${x.me?'me':''}"><span>${i+1}. ${cleanName(x.n)}</span><span>${x.s|0}</span></li>`).join('')+'</ol>'+
-      (ctrl==='phone'?'<p>Druk op START op je telefoon. Ook iemand anders mag nu.</p>':'')+
-      '<div class="row"><button type="button" class="btn" data-a="again">Nog een keer</button><button type="button" class="btn alt" data-a="'+(ctrl==='phone'?'phone':'menu')+'">'+(ctrl==='phone'?'Telefoon koppelen':'Naar het begin')+'</button></div>';
+      (bodyOn?'<p>Steek beide armen omhoog voor de volgende beurt.</p>'+(ctrl==='body'?naam():''):ctrl==='phone'?'<p>Druk op START op je telefoon. Ook iemand anders mag nu.</p>':'')+
+      '<div class="row"><button type="button" class="btn" data-a="again">Nog een keer</button><button type="button" class="btn alt" data-a="'+(ctrl==='phone'&&!bodyOn?'phone':'menu')+'">'+(ctrl==='phone'&&!bodyOn?'Telefoon koppelen':'Naar het begin')+'</button></div>';
     el.innerHTML=h;
   }
   $('menu').addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;audio();
     const a=b.dataset.a;
     if(b.dataset.l){level=b.dataset.l;save('level',level);panel()}
-    else if(a==='dev'){ctrl='dev';begin(devName)}
-    else if(a==='phone'){ctrl='phone';ensurePeer();if(st!=='lobby'){const d=st==='done';st='lobby';if(d)reset();set('lobby')}}
-    else if(a==='menu'){st='menu';reset();set('menu')}
+    else if(a==='dev'){ctrl='dev';bodyOn=false;begin(devName)}
+    else if(a==='lijf'){lob='kies';ctrl='dev';st='lobby';set('lobby')}
+    else if(a==='body')bodyStart();
+    else if(a==='cam'){lob='cam';ctrl='phone';bodyOn=true;cal='';ensurePeer();set('lobby')}
+    else if(a==='phone'){lob='phone';bodyOn=false;ctrl='phone';ensurePeer();if(st!=='lobby'){const d=st==='done';st='lobby';if(d)reset();set('lobby')}}
+    else if(a==='menu'){st='menu';bodyOn=false;lostP=false;reset();set('menu');ctrl='dev'}
     else if(a==='mute'){mute=!mute;save('mute',mute);panel()}
-    else if(a==='resume')resume();
-    else if(a==='takeover'){ctrl='dev';resume()}
-    else if(a==='again'){if(ctrl==='phone'&&!phones.has(turn))ctrl='dev';again()}
+    else if(a==='resume')verder();
+    else if(a==='takeover'){ctrl='dev';bodyOn=false;resume()}
+    else if(a==='again'){if(ctrl==='phone'&&!phones.has(turn)){ctrl='dev';bodyOn=false}again()}
     else if(a==='retry'){try{peer&&peer.destroy()}catch(x){}peer=null;ensurePeer();panel()}
   });
   $('menu').addEventListener('input',e=>{if(e.target.id==='dName'){devName=cleanName(e.target.value);save('name',devName)}});
@@ -694,9 +774,9 @@ async function game(){
     if(e.target.tagName==='INPUT')return;
     const d={ArrowLeft:'L',a:'L',ArrowRight:'R',d:'R',ArrowUp:'U',w:'U',' ':'U',ArrowDown:'D',s:'D'}[e.key];
     if(d&&st==='run'){e.preventDefault();if(!e.repeat)act(d)}
-    else if((e.key==='p'||e.key==='Escape')&&!e.repeat){if(st==='pause'){if(ctrl==='dev'||phones.has(turn))resume()}else pause()}
+    else if((e.key==='p'||e.key==='Escape')&&!e.repeat){if(st==='pause'){if(ctrl!=='phone'||phones.has(turn))verder()}else pause()}
   });
-  gestures($('c'),act,null);
+  gestures($('c'),d=>{if(ctrl==='dev')act(d)},null);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(st==='run'||st==='count')awake()});
   addEventListener('pagehide',()=>{try{peer&&peer.destroy()}catch(e){}});
 
@@ -714,7 +794,7 @@ async function game(){
     /* haperend apparaat? dan iets minder scherp tekenen */
     if(!document.hidden&&raw<.5){frames++;if(raw>.024)slow++;if(frames>=120){if(slow>70&&dpr>.8){dpr=Math.max(.75,dpr*.8);size()}frames=slow=0}}
   }
-  window.__run={get s(){return{st,lane,dist,speed,lives,stars,scoreV,py,slide,phones:phones.size,room,turn,obs:obs.length,rows,who}},obs:()=>obs.map(o=>({type:o.type,ln:o.ln,z:o.z,len:o.len,row:o.row})),act,goLane,way,tick,hold:v=>{held=v},dry:v=>{dry=v},jump:v=>{dist=v;drop(obs);drop(items);drop(props);obs=[];items=[];props=[];nextRow=v+25;nextProp=[v-8,v-6];nextArch=Math.ceil(v/3.6)*3.6-3.6;spawn()},calls:()=>renderer.info.render};
+  window.__run={bodyStart,get vol(){return vol},get cal(){return cal},get s(){return{st,lane,dist,speed,lives,stars,scoreV,py,slide,phones:phones.size,room,turn,obs:obs.length,rows,who}},obs:()=>obs.map(o=>({type:o.type,ln:o.ln,z:o.z,len:o.len,row:o.row})),act,goLane,way,tick,hold:v=>{held=v},dry:v=>{dry=v},jump:v=>{dist=v;drop(obs);drop(items);drop(props);obs=[];items=[];props=[];nextRow=v+25;nextProp=[v-8,v-6];nextArch=Math.ceil(v/3.6)*3.6-3.6;spawn()},calls:()=>renderer.info.render};
   reset();panel();requestAnimationFrame(t=>{last=t;loop(t)});
 }
 });
