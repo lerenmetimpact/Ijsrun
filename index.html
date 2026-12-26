@@ -61,6 +61,7 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
 .top5 li{display:flex;justify-content:space-between;gap:12px;padding:4px 14px;border-radius:10px;font-variant-numeric:tabular-nums}
 .top5 li.me{background:var(--sun);color:var(--deep)}
 .keys{color:var(--ice)}
+.links a{display:inline-flex;align-items:center}
 .links{display:flex;flex-wrap:wrap;gap:4px 26px}
 .uit h3{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.2}.uit ul{margin:0;padding-left:1.15em}.uit li{margin-bottom:4px}
 /* camera in beeld */
@@ -745,7 +746,7 @@ async function game(){
       `<input class="inp" id="dName" maxlength="12" placeholder="Jouw naam (voor de top 5)" aria-label="Jouw naam" autocomplete="off" value="${devName}">`+
       '<div class="row"><button type="button" class="btn" data-a="dev">Speel op dit scherm</button><button type="button" class="btn alt" data-a="phone">Speel met je telefoon</button><button type="button" class="btn alt" data-a="lijf">Speel met je lichaam</button></div>'+
       '<p class="keys">'+(touch?'Op dit scherm: veeg links, rechts, omhoog of omlaag.':'Op dit scherm: gebruik de pijltjestoetsen.')+'</p>'+
-      `<div class="links"><button type="button" class="txt" data-a="uitleg">Hoe werkt het?</button><button type="button" class="txt" data-a="mute">Geluid ${mute?'aanzetten':'uitzetten'}</button></div>`;
+      `<div class="links"><button type="button" class="txt" data-a="uitleg">Hoe werkt het?</button><button type="button" class="txt" data-a="mute">Geluid ${mute?'aanzetten':'uitzetten'}</button><a class="txt" href="../joho-gaming/">Terug naar de hal</a></div>`;
     else if(st==='lobby'&&lob==='uitleg')h=UITLEG+'<button type="button" class="btn" data-a="menu">Terug naar het begin</button>';
     else if(st==='lobby'&&lob==='kies')h='<h2>Speel met je lichaam</h2><p>Stap opzij, spring en buk. De camera volgt je. Hoofd tot heupen in beeld is genoeg. De beelden blijven op het apparaat.</p>'+lv()+naam()+
       '<div class="row"><button type="button" class="btn" data-a="body">Camera van dit apparaat</button><button type="button" class="btn alt" data-a="cam">Tablet/telefoon als camera</button></div>'+terug;
