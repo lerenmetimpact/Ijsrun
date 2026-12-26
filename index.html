@@ -61,6 +61,8 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
 .top5 li{display:flex;justify-content:space-between;gap:12px;padding:4px 14px;border-radius:10px;font-variant-numeric:tabular-nums}
 .top5 li.me{background:var(--sun);color:var(--deep)}
 .keys{color:var(--ice)}
+.links{display:flex;flex-wrap:wrap;gap:4px 26px}
+.uit h3{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.2}.uit ul{margin:0;padding-left:1.15em}.uit li{margin-bottom:4px}
 /* camera in beeld */
 #pip{position:absolute;left:18px;bottom:18px;width:clamp(130px,20vw,300px);aspect-ratio:4/3;border-radius:18px;background:var(--deep);pointer-events:none}
 #pip.groot{z-index:2;left:auto;right:4vw;bottom:auto;top:50%;transform:translateY(-50%);width:min(46vw,900px)}
@@ -201,7 +203,7 @@ function controller(){
     $('cInfo').textContent=name||'IJsrun-camera';$('cPause').hidden=!(S.me&&(S.s==='run'||S.s==='pause'));$('cPause').textContent=S.s==='pause'?'Verder':'Pauze';
     $('cSet').hidden=S.me&&(mijn||S.s==='pause')||(camAan&&S.s!=='done');
     $('cStart').hidden=camAan;if(!camAan)$('cStart').textContent='CAMERA AANZETTEN';
-    if(!camAan){vol&&vol.set('stil');msg('Verbonden! Zet de tablet rechtop neer, met het scherm naar de speler.');return}
+    if(!camAan){vol&&vol.set('stil');msg('Verbonden! Zet dit apparaat stevig neer, met het scherm naar de speler.');return}
     vol.set(bezet||S.s==='menu'?'stil':mijn?'speel':S.s==='done'&&S.me?'klaar':S.s==='pause'&&!S.lost?'stil':'zoek');
     if(bezet)msg((S.who||'Iemand anders')+' is nu aan de beurt.');else if(mijn)msg('Kijk naar het grote scherm.');
     else if(vol.phase==='klaar')msg(S.score+' punten! Steek beide armen omhoog voor de volgende beurt.');
@@ -721,10 +723,18 @@ async function game(){
     if(!ready)return '<p>Even verbinden…</p>';
     const q=window.qrcode(0,'M');q.addData(location.origin+location.pathname+'?join='+room+(cam?'&cam=1':''));q.make();
     const namen=[...phones.values()].map((p,i)=>p.name||'Telefoon '+(i+1));
-    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(cam?(namen.length?'<p class="msg" id="bmsg">'+(cal||'Tik op de tablet op CAMERA AANZETTEN')+'</p>':'<p>Scan de code met de tablet. Zet hem daarna rechtop onder de tv, met het scherm naar je toe.</p>'):namen.length?'<p>Klaar om te spelen: '+namen.join(', ')+'.</p><p class="keys">Wie op START drukt, is aan de beurt.</p>':'<p>Scan de code met je telefoon. Iedereen die wil meedoen, scant dezelfde code.</p>')+'</div></div>';
+    return '<div class="qr"><div class="code">'+q.createSvgTag({cellSize:4,margin:4,scalable:true})+'</div><div class="say">'+(cam?(namen.length?'<p class="msg" id="bmsg">'+(cal||'Tik op je tablet of telefoon op CAMERA AANZETTEN')+'</p>':'<p>Scan de code met je tablet of telefoon. Zet die daarna vlak bij dit scherm neer, met de voorkant naar je toe. Een telefoon leg je het liefst op zijn kant.</p>'):namen.length?'<p>Klaar om te spelen: '+namen.join(', ')+'.</p><p class="keys">Wie op START drukt, is aan de beurt.</p>':'<p>Scan de code met je telefoon. Iedereen die wil meedoen, scant dezelfde code.</p>')+'</div></div>';
   }
   const lv=()=>'<div><p class="lab">Tempo</p><div class="seg">'+Object.keys(LEVELS).map(k=>`<button type="button" data-l="${k}" aria-pressed="${k===level}">${LEVELS[k].label}</button>`).join('')+'</div></div>';
   const touch=matchMedia('(pointer:coarse)').matches;
+  /* Uitleg in het spel. Aanpassen? Wijzig alleen de teksten hieronder. */
+  const UITLEG='<h2>Hoe werkt het?</h2>'+[
+    ['Het spel',['Sneeuwpop of sneeuwschuiver: ga naar links of rechts.','Boomstammen: spring eroverheen.','Blauw poortje: buk en glijd eronderdoor.','Pak sterren voor punten. Een hart geeft je een leven terug, een magneet trekt sterren aan.']],
+    ['Speel op dit scherm',['Laptop: gebruik de pijltjestoetsen.','Tablet of telefoon: veeg naar links, rechts, omhoog of omlaag.']],
+    ['Speel met je telefoon',['Scan de QR-code met je telefoon en vul je naam in.','Kies <b>Vegen of tikken</b> of <b>Kantelen</b> en druk op START.','Speel je met meer mensen? Iedereen scant dezelfde code. Wie op START drukt, is aan de beurt.']],
+    ['Speel met je lichaam',['Kies <b>Camera van dit apparaat</b> als dit scherm een camera heeft. Je hebt dan niets anders nodig.','Of kies <b>Tablet/telefoon als camera</b>. Scan de QR-code met dat apparaat en tik daar op CAMERA AANZETTEN.','Zet de camera vlak bij het scherm, met de voorkant naar je toe.','Ga 1,5 tot 2,5 meter ervoor staan, met je hoofd tot je heupen in beeld.','Sta even stil. Het spel begint vanzelf. Stap opzij, spring en buk.','Klaar? Steek beide armen omhoog voor de volgende beurt.']]
+  ].map(([k,r])=>'<section class="uit"><h3>'+k+'</h3><ul>'+r.map(x=>'<li>'+x+'</li>').join('')+'</ul></section>').join('')+
+  '<p class="keys">Zorg voor vrije ruimte, goed licht en niemand achter je in beeld. Zet gekoppelde apparaten op dezelfde wifi.</p>';
   const terug='<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
   const naam=()=>`<input class="inp" id="dName" maxlength="12" placeholder="Naam van de speler" aria-label="Naam van de speler" autocomplete="off" value="${devName}">`;
   function panel(){
@@ -735,12 +745,13 @@ async function game(){
       `<input class="inp" id="dName" maxlength="12" placeholder="Jouw naam (voor de top 5)" aria-label="Jouw naam" autocomplete="off" value="${devName}">`+
       '<div class="row"><button type="button" class="btn" data-a="dev">Speel op dit scherm</button><button type="button" class="btn alt" data-a="phone">Speel met je telefoon</button><button type="button" class="btn alt" data-a="lijf">Speel met je lichaam</button></div>'+
       '<p class="keys">'+(touch?'Op dit scherm: veeg links, rechts, omhoog of omlaag.':'Op dit scherm: gebruik de pijltjestoetsen.')+'</p>'+
-      `<button type="button" class="txt" data-a="mute" style="align-self:flex-start">Geluid ${mute?'aanzetten':'uitzetten'}</button>`;
+      `<div class="links"><button type="button" class="txt" data-a="uitleg">Hoe werkt het?</button><button type="button" class="txt" data-a="mute">Geluid ${mute?'aanzetten':'uitzetten'}</button></div>`;
+    else if(st==='lobby'&&lob==='uitleg')h=UITLEG+'<button type="button" class="btn" data-a="menu">Terug naar het begin</button>';
     else if(st==='lobby'&&lob==='kies')h='<h2>Speel met je lichaam</h2><p>Stap opzij, spring en buk. De camera volgt je. Hoofd tot heupen in beeld is genoeg. De beelden blijven op het apparaat.</p>'+lv()+naam()+
-      '<div class="row"><button type="button" class="btn" data-a="body">Camera van dit apparaat</button><button type="button" class="btn alt" data-a="cam">Tablet als camera</button></div>'+terug;
+      '<div class="row"><button type="button" class="btn" data-a="body">Camera van dit apparaat</button><button type="button" class="btn alt" data-a="cam">Tablet/telefoon als camera</button></div>'+terug;
     else if(st==='lobby'&&lob==='body')h=volBusy[0]==='!'?'<h2>Dat lukt nog niet</h2><p class="warn">'+volBusy.slice(1)+'</p><button type="button" class="btn" data-a="body">Opnieuw proberen</button>'+terug:
       '<h2>'+(devName?'Klaar, '+devName+'?':'Klaar?')+'</h2><p class="msg" id="bmsg" aria-live="polite">'+(volBusy||cal||'Ga voor de camera staan')+'</p><p>Sta je goed en sta je stil, dan begint het spel vanzelf.</p>'+terug;
-    else if(st==='lobby'&&lob==='cam')h='<h2>Tablet als camera</h2>'+qr(true)+lv()+terug;
+    else if(st==='lobby'&&lob==='cam')h='<h2>Tablet/telefoon als camera</h2>'+qr(true)+lv()+terug;
     else if(st==='pause'&&bodyOn&&lostP&&(ctrl==='body'||phones.has(turn)))h='<h2>Ik zie je even niet goed</h2><p class="msg" id="bmsg" aria-live="polite">'+(cal||'Ga voor de camera staan')+'</p><p>Sta even stil, dan gaan we verder.</p><button type="button" class="btn alt" data-a="menu">Stoppen</button>';
     else if(st==='lobby')h='<h2>Telefoon koppelen</h2>'+qr()+lv()+'<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
     else if(st==='pause'){const weg=ctrl==='phone'&&!phones.has(turn);
@@ -757,6 +768,7 @@ async function game(){
     const a=b.dataset.a;
     if(b.dataset.l){level=b.dataset.l;save('level',level);panel()}
     else if(a==='dev'){ctrl='dev';bodyOn=false;begin(devName)}
+    else if(a==='uitleg'){lob='uitleg';ctrl='dev';st='lobby';set('lobby');$('menu').scrollTop=0}
     else if(a==='lijf'){lob='kies';ctrl='dev';st='lobby';set('lobby')}
     else if(a==='body')bodyStart();
     else if(a==='cam'){lob='cam';ctrl='phone';bodyOn=true;cal='';ensurePeer();set('lobby')}
