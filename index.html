@@ -63,7 +63,7 @@ h2{font-size:clamp(30px,6vmin,52px);font-weight:800;line-height:1.05}
 .keys{color:var(--ice)}
 .links a{display:inline-flex;align-items:center}
 .links{display:flex;flex-wrap:wrap;gap:4px 26px}
-.uit h3{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.2}.uit ul{margin:0;padding-left:1.15em}.uit li{margin-bottom:4px}
+.uit h3{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.2}.uit ul,.uit ol{margin:0;padding-left:1.35em}.uit li{margin-bottom:4px}
 /* camera in beeld */
 #pip{position:absolute;left:18px;bottom:18px;width:clamp(130px,20vw,300px);aspect-ratio:4/3;border-radius:18px;background:var(--deep);pointer-events:none}
 #pip.groot{z-index:2;left:auto;right:4vw;bottom:auto;top:50%;transform:translateY(-50%);width:min(46vw,900px)}
@@ -730,12 +730,13 @@ async function game(){
   const touch=matchMedia('(pointer:coarse)').matches;
   /* Uitleg in het spel. Aanpassen? Wijzig alleen de teksten hieronder. */
   const UITLEG='<h2>Hoe werkt het?</h2>'+[
-    ['Het spel',['Sneeuwpop of sneeuwschuiver: ga naar links of rechts.','Boomstammen: spring eroverheen.','Blauw poortje: buk en glijd eronderdoor.','Pak sterren voor punten. Een hart geeft je een leven terug, een magneet trekt sterren aan.']],
-    ['Speel op dit scherm',['Laptop: gebruik de pijltjestoetsen.','Tablet of telefoon: veeg naar links, rechts, omhoog of omlaag.']],
-    ['Speel met je telefoon',['Scan de QR-code met je telefoon en vul je naam in.','Kies <b>Vegen of tikken</b> of <b>Kantelen</b> en druk op START.','Speel je met meer mensen? Iedereen scant dezelfde code. Wie op START drukt, is aan de beurt.']],
-    ['Speel met je lichaam',['Kies <b>Camera van dit apparaat</b> als dit scherm een camera heeft. Je hebt dan niets anders nodig.','Of kies <b>Tablet/telefoon als camera</b>. Scan de QR-code met dat apparaat en tik daar op CAMERA AANZETTEN.','Zet de camera vlak bij het scherm, met de voorkant naar je toe.','Ga 1,5 tot 2,5 meter ervoor staan, met je hoofd tot je heupen in beeld.','Sta even stil. Het spel begint vanzelf. Stap opzij, spring en buk.','Klaar? Steek beide armen omhoog voor de volgende beurt.']]
-  ].map(([k,r])=>'<section class="uit"><h3>'+k+'</h3><ul>'+r.map(x=>'<li>'+x+'</li>').join('')+'</ul></section>').join('')+
-  '<p class="keys">Zorg voor vrije ruimte, goed licht en niemand achter je in beeld. Zet gekoppelde apparaten op dezelfde wifi.</p>';
+    ['Wat kom je tegen?',['Sneeuwpop of sneeuwschuiver: ga naar links of rechts.','Boomstammen: spring eroverheen.','Blauw poortje: buk en glijd eronderdoor.','Ster: extra punten. Hart: een leven terug. Magneet: trekt sterren aan.'],'ul'],
+    ['Speel op dit scherm',['Kies een tempo en vul je naam in.','Tik op <b>Speel op dit scherm</b>.','Tablet of telefoon: veeg naar links, rechts, omhoog of omlaag. Laptop: gebruik de pijltjestoetsen.']],
+    ['Speel met je telefoon',['Tik op <b>Speel met je telefoon</b>.','Scan de QR-code met de camera van je telefoon en open de link.','Vul je naam in en kies <b>Vegen of tikken</b> of <b>Kantelen</b>.','Druk op START en kijk naar het grote scherm.','Speel je met meer mensen? Iedereen scant dezelfde code. Wie op START drukt, is aan de beurt.']],
+    ['Speel met je lichaam, op één apparaat',['Kies <b>Speel met je lichaam</b>, daarna een tempo en je naam.','Tik op <b>Camera van dit apparaat</b> en geef toestemming voor de camera.','Zet het apparaat stevig neer en ga 1,5 tot 2,5 meter ervoor staan, met je hoofd tot je heupen in beeld.','Sta even stil. Het spel telt af en begint vanzelf.','Stap naar links of rechts, spring en buk. Stap daarna terug naar het midden.','Klaar? Steek beide armen omhoog voor de volgende beurt.']],
+    ['Speel met je lichaam, met een extra camera',['Kies op het grote scherm <b>Speel met je lichaam</b> en daarna <b>Tablet/telefoon als camera</b>.','Scan de QR-code met de tablet of telefoon die jou gaat volgen. Zet beide apparaten op dezelfde wifi.','Vul daar je naam in, tik op CAMERA AANZETTEN en geef toestemming.','Zet dat apparaat vlak bij het grote scherm, met de voorkant naar je toe. Een telefoon leg je op zijn kant.','Ga ervoor staan en sta even stil. Het spel begint vanzelf.']]
+  ].map(([k,r,l='ol'])=>'<section class="uit"><h3>'+k+'</h3><'+l+'>'+r.map(x=>'<li>'+x+'</li>').join('')+'</'+l+'></section>').join('')+
+  '<section class="uit"><h3>Werkt het niet goed?</h3><ul><li>Zorg voor vrije ruimte en licht van voren.</li><li>Sta alleen in beeld. Anders volgt de camera misschien de verkeerde.</li><li>Gaat het te snel? Kies het tempo Rustig.</li><li>Uit beeld gelopen? Het spel pauzeert. Ga weer stilstaan en het gaat verder.</li></ul></section>';
   const terug='<button type="button" class="txt" data-a="menu" style="align-self:flex-start">Terug naar het begin</button>';
   const naam=()=>`<input class="inp" id="dName" maxlength="12" placeholder="Naam van de speler" aria-label="Naam van de speler" autocomplete="off" value="${devName}">`;
   function panel(){
